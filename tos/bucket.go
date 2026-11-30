@@ -219,6 +219,77 @@ func (cli *ClientV2) GetBucketLocation(ctx context.Context, input *GetBucketLoca
 	return &output, nil
 }
 
+// PutBucketRequestPayment sets the payment mode for a bucket.
+func (cli *ClientV2) PutBucketRequestPayment(ctx context.Context, input *PutBucketRequestPaymentInput) (*PutBucketRequestPaymentOutput, error) {
+	if input == nil {
+		return nil, InputIsNilClientError
+	}
+	if err := isValidBucketName(input.Bucket, cli.isCustomDomain); err != nil {
+		return nil, err
+	}
+	if input.Payer == "" {
+		return nil, newTosClientError("payer must not be empty", nil)
+	}
+
+	data, contentMD5, err := marshalInput("PutBucketRequestPayment", putBucketRequestPaymentInput{
+		Payer: input.Payer,
+	})
+	if err != nil {
+		return nil, err
+	}
+	res, err := cli.newBuilder(input.Bucket, "").
+		SetGeneric(input.GenericInput).
+		WithQuery("requestPayment", "").
+		WithHeader(HeaderContentMD5, contentMD5).
+		WithRetry(OnRetryFromStart, StatusCodeClassifier{}).
+		Request(ctx, http.MethodPut, bytes.NewReader(data), cli.roundTripper(http.StatusOK))
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err := res.Close(); err != nil {
+			logger := cli.logger
+			if logger == nil {
+				logger = stdlog
+			}
+			logger.Warn("tos: failed to close PutBucketRequestPayment response: ", err)
+		}
+	}()
+	return &PutBucketRequestPaymentOutput{RequestInfo: res.RequestInfo()}, nil
+}
+
+// GetBucketRequestPayment gets the payment mode for a bucket.
+func (cli *ClientV2) GetBucketRequestPayment(ctx context.Context, input *GetBucketRequestPaymentInput) (*GetBucketRequestPaymentOutput, error) {
+	if input == nil {
+		return nil, InputIsNilClientError
+	}
+	if err := isValidBucketName(input.Bucket, cli.isCustomDomain); err != nil {
+		return nil, err
+	}
+	res, err := cli.newBuilder(input.Bucket, "").
+		SetGeneric(input.GenericInput).
+		WithQuery("requestPayment", "").
+		WithRetry(nil, StatusCodeClassifier{}).
+		Request(ctx, http.MethodGet, nil, cli.roundTripper(http.StatusOK))
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err := res.Close(); err != nil {
+			logger := cli.logger
+			if logger == nil {
+				logger = stdlog
+			}
+			logger.Warn("tos: failed to close GetBucketRequestPayment response: ", err)
+		}
+	}()
+	output := GetBucketRequestPaymentOutput{RequestInfo: res.RequestInfo()}
+	if err := marshalOutput(res, &output); err != nil {
+		return nil, err
+	}
+	return &output, nil
+}
+
 func (cli *ClientV2) PutBucketVersioning(ctx context.Context, input *PutBucketVersioningInput) (*PutBucketVersioningOutput, error) {
 	if input == nil {
 		return nil, InputIsNilClientError

@@ -159,11 +159,27 @@ const (
 	SSEKMS    = "kms"
 )
 
+// PayerType identifies who pays for bucket access.
+type PayerType string
+
+const (
+	PayerBucketOwner PayerType = "BucketOwner"
+	PayerRequester   PayerType = "Requester"
+)
+
 type VersioningStatusType string
 
 const (
 	VersioningStatusEnable    VersioningStatusType = "Enabled"
 	VersioningStatusSuspended VersioningStatusType = "Suspended"
+)
+
+// TransferAccelerationStatusType is the status used by the bucket transfer acceleration API.
+type TransferAccelerationStatusType string
+
+const (
+	TransferAccelerationEnabled  TransferAccelerationStatusType = "true"
+	TransferAccelerationDisabled TransferAccelerationStatusType = "false"
 )
 
 type ProtocolType string
@@ -337,6 +353,7 @@ type AcceleratorType string
 
 const (
 	AcceleratorTypeRO AcceleratorType = "RO"
+	AcceleratorTypeRW AcceleratorType = "RW"
 )
 
 type DataType string

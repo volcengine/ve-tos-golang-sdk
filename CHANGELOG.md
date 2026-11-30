@@ -1,4 +1,12 @@
 # ChangeLog of TOS SDK for Go
+## 版本号 v2.9.11 日期：2026-11-30
+- 新增 PutBucketRequestPayment 和 GetBucketRequestPayment 接口
+- 新增 PutBucketTransferAcceleration 和 GetBucketTransferAcceleration 接口
+- 新增 PutBucketHttpsConfig 和 GetBucketHttpsConfig 接口
+- 新增 PutTosAccelerator、GetTosAccelerator 和 DeleteTosAccelerator 接口
+- 新增融合接入点（CAP）管理接口，支持桶独立域名
+- 修复 DownloadFile 在部分场景下的断点续传问题
+
 ## 版本号 v2.9.10 日期：2026-08-27
 - 新增 PutBucketQuota 和 GetBucketQuota 接口
 

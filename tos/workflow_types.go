@@ -87,7 +87,7 @@ type GetWorkflowExecutionInput struct {
 
 type GetWorkflowExecutionOutput struct {
 	RequestInfo
-	Items []*WorkflowExecution `json:"Items,omitempty"`
+	WorkflowExecution
 }
 
 type ListWorkflowExecutionInput struct {

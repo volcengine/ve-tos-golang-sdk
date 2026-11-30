@@ -1957,6 +1957,7 @@ type DownloadFileInput struct {
 	EnableCheckpoint      bool
 	CheckpointFile        string
 	tempFile              string
+	lastDownload          *downloadFileState
 	TrafficLimit          int64
 	DownloadEventListener DownloadEventListener
 	DataTransferListener  DataTransferListener
@@ -2202,6 +2203,30 @@ type PutBucketNotificationType2Input struct {
 
 type PutBucketNotificationType2Output struct {
 	RequestInfo
+}
+
+type putBucketRequestPaymentInput struct {
+	Payer enum.PayerType `json:"Payer"`
+}
+
+type PutBucketRequestPaymentInput struct {
+	Bucket string
+	Payer  enum.PayerType
+	GenericInput
+}
+
+type PutBucketRequestPaymentOutput struct {
+	RequestInfo
+}
+
+type GetBucketRequestPaymentInput struct {
+	Bucket string
+	GenericInput
+}
+
+type GetBucketRequestPaymentOutput struct {
+	RequestInfo
+	Payer enum.PayerType `json:"Payer"`
 }
 
 type putBucketVersioningInput struct {

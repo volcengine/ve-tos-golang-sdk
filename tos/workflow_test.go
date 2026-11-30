@@ -43,6 +43,85 @@ func TestWorkflowRouteBuilderUsesBucketStyle(t *testing.T) {
 	}
 }
 
+func TestGetWorkflowExecutionParsesSingleExecution(t *testing.T) {
+	cli := &ClientV2{
+		Client: Client{
+			scheme:     "https",
+			host:       "tos.example.com",
+			urlMode:    urlModeDefault,
+			recognizer: EmptyContentTypeRecognizer{},
+		},
+	}
+	cli.SetHTTPTransport(workflowRoundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Method != http.MethodGet {
+			t.Fatalf("unexpected method: %s", req.Method)
+		}
+		if req.URL.Query().Get("id") != "exec-1" {
+			t.Fatalf("unexpected execution id: %s", req.URL.Query().Get("id"))
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{HeaderRequestID: []string{"req-exec-1"}},
+			Body: ioutil.NopCloser(strings.NewReader(
+				`{"ExecutionID":"exec-1","Object":"input.mp4","State":"Success","Tasks":[{"Type":"Transcode","JobID":"job-1","OperationID":"op-1","State":"Success"}]}`,
+			)),
+		}, nil
+	}))
+
+	out, err := cli.GetWorkflowExecution(context.Background(), &GetWorkflowExecutionInput{
+		Bucket:      "my-bucket",
+		ExecutionID: "exec-1",
+	})
+	if err != nil {
+		t.Fatalf("GetWorkflowExecution error: %v", err)
+	}
+	if out.ExecutionID != "exec-1" || out.Object != "input.mp4" || out.State != "Success" {
+		t.Fatalf("unexpected execution output: %+v", out)
+	}
+	if len(out.Tasks) != 1 || out.Tasks[0].JobID != "job-1" ||
+		out.Tasks[0].OperationID != "op-1" || out.Tasks[0].State != "Success" {
+		t.Fatalf("unexpected execution tasks: %+v", out.Tasks)
+	}
+}
+
+func TestListWorkflowExecutionParsesItems(t *testing.T) {
+	cli := &ClientV2{
+		Client: Client{
+			scheme:     "https",
+			host:       "tos.example.com",
+			urlMode:    urlModeDefault,
+			recognizer: EmptyContentTypeRecognizer{},
+		},
+	}
+	cli.SetHTTPTransport(workflowRoundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Method != http.MethodGet {
+			t.Fatalf("unexpected method: %s", req.Method)
+		}
+		if req.URL.Query().Get("page_size") != "10" {
+			t.Fatalf("unexpected page size: %s", req.URL.Query().Get("page_size"))
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{HeaderRequestID: []string{"req-list-1"}},
+			Body: ioutil.NopCloser(strings.NewReader(
+				`{"Items":[{"ExecutionID":"exec-1","State":"Success"}],"NextPageToken":"next-1"}`,
+			)),
+		}, nil
+	}))
+
+	out, err := cli.ListWorkflowExecution(context.Background(), &ListWorkflowExecutionInput{
+		Bucket:   "my-bucket",
+		PageSize: 10,
+	})
+	if err != nil {
+		t.Fatalf("ListWorkflowExecution error: %v", err)
+	}
+	if len(out.Items) != 1 || out.Items[0].ExecutionID != "exec-1" ||
+		out.NextPageToken != "next-1" {
+		t.Fatalf("unexpected execution list output: %+v", out)
+	}
+}
+
 func TestWorkflowConfigJSONShape(t *testing.T) {
 	rule := WorkflowRule{
 		ID:      "rule-1",

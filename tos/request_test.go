@@ -3,8 +3,10 @@ package tos
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/ioutil"
 	"net"
 	"net/http"
@@ -71,6 +73,95 @@ func TestPutObjectV2EmptyBodySkipsTosChunked(t *testing.T) {
 				Content: bytes.NewReader(nil),
 			})
 			require.Nil(t, err)
+		})
+	}
+}
+
+type trailerRetryReader struct {
+	reader     *bytes.Reader
+	resetCount int
+}
+
+func (r *trailerRetryReader) Read(p []byte) (int, error) {
+	return r.reader.Read(p)
+}
+
+func (r *trailerRetryReader) Reset() error {
+	r.resetCount++
+	_, err := r.reader.Seek(0, io.SeekStart)
+	return err
+}
+
+func TestPutObjectV2RetryRebuildsTrailerHeaders(t *testing.T) {
+	payload := []byte("payload for retry")
+	checksum := NewCRC(DefaultCrcTable(), 0)
+	_, err := checksum.Write(payload)
+	require.NoError(t, err)
+	encodedBody := fmt.Sprintf("%x\r\n%s\r\n0\r\n%s:%s\r\n\r\n", len(payload), payload,
+		tosChecksumCrc64Header, base64.StdEncoding.EncodeToString(checksum.Sum(nil)))
+
+	for _, test := range []struct {
+		name          string
+		contentLength int64
+		wireLength    int64
+	}{
+		{name: "known length", contentLength: int64(len(payload)), wireLength: int64(len(encodedBody))},
+		{name: "streaming", wireLength: -1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			const maxRetries = 2
+			attempt := 0
+			reader := &trailerRetryReader{reader: bytes.NewReader(payload)}
+			transport := requestRoundTripperFunc(func(req *http.Request) (*http.Response, error) {
+				defer req.Body.Close()
+				require.Equal(t, []string{"tos-chunked,gzip"}, req.Header[HeaderContentEncoding])
+				require.Equal(t, []string{tosChecksumCrc64Header}, req.Header[http.CanonicalHeaderKey(tosTrailerHeaderName)])
+				require.Equal(t, []string{"STREAMING-UNSIGNED-PAYLOAD-TRAILER"}, req.Header[HeaderContentSha256])
+				require.Equal(t, test.wireLength, req.ContentLength)
+				require.Equal(t, attempt, reader.resetCount)
+				if attempt == 0 {
+					require.Empty(t, req.Header.Get("x-sdk-retry-count"))
+				} else {
+					require.Equal(t, fmt.Sprintf("attempt=%d; max=%d", attempt, maxRetries), req.Header.Get("x-sdk-retry-count"))
+				}
+				attempt++
+
+				response := &http.Response{Header: make(http.Header), Request: req}
+				if attempt <= maxRetries {
+					prefix := make([]byte, len(payload)/2)
+					_, err := io.ReadFull(req.Body, prefix)
+					require.NoError(t, err)
+					require.Equal(t, encodedBody[:len(prefix)], string(prefix))
+					response.StatusCode = http.StatusServiceUnavailable
+					response.Body = ioutil.NopCloser(bytes.NewBufferString(`{"Code":"ServiceUnavailable"}`))
+				} else {
+					body, err := ioutil.ReadAll(req.Body)
+					require.NoError(t, err)
+					require.Equal(t, encodedBody, string(body))
+					response.StatusCode = http.StatusOK
+					response.Header.Set(HeaderHashCrc64ecma, fmt.Sprint(checksum.Sum64()))
+					response.Body = http.NoBody
+				}
+				return response, nil
+			})
+			client, err := NewClientV2("tos-cn-beijing.volces.com",
+				WithDisableTrailerHeader(false),
+				WithMaxRetryCount(maxRetries),
+				WithHTTPTransport(transport))
+			require.NoError(t, err)
+
+			_, err = client.PutObjectV2(context.Background(), &PutObjectV2Input{
+				PutObjectBasicInput: PutObjectBasicInput{
+					Bucket:          "bucket",
+					Key:             "key",
+					ContentEncoding: "gzip",
+					ContentLength:   test.contentLength,
+				},
+				Content: reader,
+			})
+			require.NoError(t, err)
+			require.Equal(t, maxRetries+1, attempt)
+			require.Equal(t, maxRetries, reader.resetCount)
 		})
 	}
 }
