@@ -229,6 +229,8 @@ type downloadPartInfo struct {
 }
 
 type downloadCheckpoint struct {
+	FormatVersion  int `json:"FormatVersion,omitempty"`
+	resumed        bool
 	checkpointPath string // this filed should not be marshaled
 	Bucket         string `json:"Bucket,omitempty"`
 	Key            string `json:"Key,omitempty"`

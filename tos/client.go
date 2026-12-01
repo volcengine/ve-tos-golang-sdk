@@ -73,6 +73,7 @@ type Client struct {
 	enableCRC                    bool
 	logger                       Logger
 	isCustomDomain               bool
+	isBucketCAPDomain            bool
 	disableEncodingMeta          bool
 	except100ContinueThreshold   int64
 	baseClient                   *baseClient
@@ -174,6 +175,9 @@ func (cli *ClientV2) RefreshEndpointRegion(endpoint string, region string) bool 
 
 	if len(endpoint) > 0 {
 		if isInvalidEndpoint(endpoint) {
+			return false
+		}
+		if cli.isBucketCAPDomain && validateBucketCAPEndpoint(endpoint) != nil {
 			return false
 		}
 		cli.config.Endpoint = endpoint
@@ -358,6 +362,12 @@ func WithCustomDomain(isCustomDomain bool) ClientOption {
 	}
 }
 
+// WithBucketCAPDomain treats endpoint as a bucket CAP template containing {bucket}.
+// It cannot be combined with WithCustomDomain(true).
+func WithBucketCAPDomain(enabled bool) ClientOption {
+	return func(client *Client) { client.isBucketCAPDomain = enabled }
+}
+
 // WithTransport set Transport
 //
 // Deprecated: this function is Deprecated.
@@ -512,6 +522,14 @@ func initClient(client *Client, endpoint string, options ...ClientOption) error 
 	client.config.Endpoint = endpoint
 	for _, option := range options {
 		option(client)
+	}
+	if client.isBucketCAPDomain {
+		if client.isCustomDomain {
+			return newTosClientError("bucket CAP and custom domain modes are mutually exclusive", nil)
+		}
+		if err := validateBucketCAPEndpoint(client.config.Endpoint); err != nil {
+			return err
+		}
 	}
 	client.scheme, client.host, client.urlMode = schemeHost(client.config.Endpoint)
 	if len(client.config.Region) == 0 {
@@ -688,6 +706,7 @@ func (cli *Client) newBuilder(bucket, object string, options ...Option) *request
 		OnRetry:             func(req *Request) error { return nil },
 		Classifier:          StatusCodeClassifier{},
 		IsCustomDomain:      cli.isCustomDomain,
+		IsBucketCAPDomain:   cli.isBucketCAPDomain,
 		DisableEncodingMeta: cli.disableEncodingMeta,
 	}
 	rb.Header.Set(HeaderUserAgent, cli.userAgent)
@@ -1008,6 +1027,16 @@ func (cli *ClientV2) PreSignedPolicyURL(ctx context.Context, input *PreSingedPol
 	if input.AlternativeEndpoint != "" {
 		resScheme, resHost, _ = schemeHost(input.AlternativeEndpoint)
 	}
+	isCustomDomain := input.IsCustomDomain
+	if cli.isBucketCAPDomain {
+		rb := &requestBuilder{Scheme: resScheme, Host: resHost, Bucket: input.Bucket, IsBucketCAPDomain: true, IsCustomDomain: input.IsCustomDomain}
+		if err := rb.validateBucketCAPRequest(); err != nil {
+			cli.mu.RUnlock()
+			return nil, err
+		}
+		resHost, _ = rb.hostPath()
+		isCustomDomain = true // the host has already been expanded; keep the real bucket in the policy
+	}
 
 	if cli.credentials == nil {
 		cli.mu.RUnlock()
@@ -1015,7 +1044,7 @@ func (cli *ClientV2) PreSignedPolicyURL(ctx context.Context, input *PreSingedPol
 			bucket:         input.Bucket,
 			scheme:         resScheme,
 			host:           resHost,
-			isCustomDomain: input.IsCustomDomain,
+			isCustomDomain: isCustomDomain,
 		}, nil
 	}
 
@@ -1112,7 +1141,7 @@ func (cli *ClientV2) PreSignedPolicyURL(ctx context.Context, input *PreSingedPol
 		SignatureQuery: rawQuery,
 		scheme:         resScheme,
 		host:           resHost,
-		isCustomDomain: input.IsCustomDomain,
+		isCustomDomain: isCustomDomain,
 	}, nil
 }
 

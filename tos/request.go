@@ -54,6 +54,7 @@ type Request struct {
 	RequestHost   string    // 不为空时，代表本次请求 Header 中指定的 Host 头域，仅影响签名和发送请求时的 Host 头域，实际建立仍使用 Endpoint
 	rawContent    io.Reader
 	rawContentLen *int64
+	rawHeader     http.Header
 	key           string
 }
 
@@ -107,6 +108,7 @@ type requestBuilder struct {
 	Classifier          classifier
 	CopySource          *CopySource
 	IsCustomDomain      bool
+	IsBucketCAPDomain   bool
 	DisableEncodingMeta bool
 	RequestDate         time.Time
 	RequestHost         string
@@ -253,6 +255,9 @@ func (rb *requestBuilder) WithContentLength(length int64) *requestBuilder {
 }
 
 func (rb *requestBuilder) hostPath() (string, string) {
+	if rb.IsBucketCAPDomain {
+		return strings.Replace(rb.Host, "{bucket}", rb.Bucket, 1), "/" + rb.Object
+	}
 
 	if rb.IsCustomDomain {
 		if len(rb.Object) > 0 {
@@ -345,14 +350,16 @@ func (rb *requestBuilder) buildTrailers(req *Request) {
 
 func (rb *requestBuilder) Build(method string, content io.Reader) *Request {
 	req := rb.build(method, content)
-	if rb.enableTrailerHeader {
-		rb.buildTrailers(req)
-	}
-
 	if rb.CopySource != nil {
 		versionID := req.Query.Get("versionId")
 		req.Query.Del("versionId")
 		req.Header.Add(HeaderCopySource, copySource(rb.CopySource.srcBucket, rb.CopySource.srcObjectKey, versionID))
+	}
+	if rb.enableTrailerHeader {
+		// Keep the original headers for rebuilding the trailer on each retry.
+		req.rawHeader = req.Header
+		req.Header = req.rawHeader.Clone()
+		rb.buildTrailers(req)
 	}
 	rb.buildSign(req)
 	return req
@@ -400,6 +407,9 @@ func (rb *requestBuilder) SetGeneric(input GenericInput) *requestBuilder {
 
 func (rb *requestBuilder) Request(ctx context.Context, method string,
 	content io.Reader, roundTripper roundTripper) (*Response, error) {
+	if err := rb.validateBucketCAPRequest(); err != nil {
+		return nil, err
+	}
 
 	var (
 		req *Request
@@ -413,6 +423,9 @@ func (rb *requestBuilder) Request(ctx context.Context, method string,
 	if rb.Retry != nil {
 		work := func(retryCount int) (retrySec int64, err error) {
 			if retryCount > 0 {
+				if req.rawHeader != nil {
+					req.Header = req.rawHeader.Clone()
+				}
 				req.Header.Set("x-sdk-retry-count", "attempt="+strconv.Itoa(retryCount)+"; max="+strconv.Itoa(len(rb.Retry.backoff)))
 				req.Content = req.rawContent
 				req.ContentLength = req.rawContentLen
@@ -581,6 +594,9 @@ func (rb *requestBuilder) RequestVectors(ctx context.Context, method string,
 }
 
 func (rb *requestBuilder) PreSignedURL(method string, ttl time.Duration, extraHeader map[string]string) (string, error) {
+	if err := rb.validateBucketCAPRequest(); err != nil {
+		return "", err
+	}
 	req := rb.build(method, nil)
 	if rb.Signer == nil {
 		return req.URL(), nil
