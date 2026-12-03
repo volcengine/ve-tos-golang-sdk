@@ -7,7 +7,7 @@ import (
 
 const (
 	// Version tos-go-sdk version
-	Version = "v2.9.11"
+	Version = "v2.9.12"
 )
 
 const TempFileSuffix = ".temp"
