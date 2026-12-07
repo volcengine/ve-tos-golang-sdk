@@ -1,4 +1,11 @@
 # ChangeLog of TOS SDK for Go
+## 版本号 v2.9.12 日期：2026-12-03
+- FetchObject 和 FetchObjectV2 支持设置对象过期时间
+- 新增 PutObjectSetConfigBySet、GetObjectSetConfigBySet 和 DeleteObjectSetConfigBySet 接口
+- 新增 PutObjectSetConfigByTag、GetObjectSetConfigByTag 和 DeleteObjectSetConfigByTag 接口
+- GetObjectSet 和 ListObjectSet 接口增加 ObjectSetID 和 Properties 字段
+- ObjectSet 生命周期接口支持前缀重叠、回收站开关、按访问时间过期和排除条件
+
 ## 版本号 v2.9.11 日期：2026-11-30
 - 新增 PutBucketRequestPayment 和 GetBucketRequestPayment 接口
 - 新增 PutBucketTransferAcceleration 和 GetBucketTransferAcceleration 接口

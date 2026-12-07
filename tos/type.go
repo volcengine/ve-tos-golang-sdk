@@ -1,6 +1,7 @@
 package tos
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/url"
@@ -206,7 +207,9 @@ type FetchObjectInputV2 struct {
 	SSECAlgorithm    string                `location:"header" locationName:"X-Tos-Server-Side-Encryption-Customer-Algorithm"`
 	SSECKey          string                `location:"header" locationName:"X-Tos-Server-Side-Encryption-Customer-Key"`
 	SSECKeyMD5       string                `location:"header" locationName:"X-Tos-Server-Side-Encryption-Customer-Key-MD5"`
-	Meta             map[string]string     `location:"headers"`
+	// ObjectExpires sets the destination object's expiration in days. Nil omits the header.
+	ObjectExpires *int64            `location:"header" locationName:"X-Tos-Object-Expires"`
+	Meta          map[string]string `location:"headers"`
 
 	URL           string `json:"URL,omitempty"`
 	IgnoreSameKey bool   `json:"IgnoreSameKey,omitempty"`
@@ -1631,6 +1634,8 @@ type putBucketLifecycleInput struct {
 }
 
 type lifecycleRule struct {
+	AccessTimeExpiration                   *AccessTimeExpiration                   `json:"AccessTimeExpiration,omitempty"`
+	NonCurrentVersionAccessTimeExpiration  *NonCurrentVersionAccessTimeExpiration  `json:"NoncurrentVersionAccessTimeExpiration,omitempty"`
 	ID                                     string                                  `json:"ID,omitempty"`
 	Prefix                                 string                                  `json:"Prefix,omitempty"`
 	Status                                 enum.StatusType                         `json:"Status,omitempty"`
@@ -1642,7 +1647,18 @@ type lifecycleRule struct {
 	AbortInCompleteMultipartUpload         *AbortInCompleteMultipartUpload         `json:"AbortIncompleteMultipartUpload,omitempty"`
 	Filter                                 *LifecycleRuleFilter                    `json:"Filter,omitempty"`
 	AccessTimeTransitions                  []AccessTimeTransition                  `json:"AccessTimeTransitions,omitempty"`
-	NonCurrentVersionAccessTimeTransitions []NonCurrentVersionAccessTimeTransition `json:"NonCurrentVersionAccessTimeTransitions,omitempty"`
+	NonCurrentVersionAccessTimeTransitions []NonCurrentVersionAccessTimeTransition `json:"NoncurrentVersionAccessTimeTransitions,omitempty"`
+}
+
+// AccessTimeExpiration 设置当前版本按访问时间过期的天数和回收站行为。
+type AccessTimeExpiration struct {
+	Days      int  `json:"Days,omitempty"`
+	SkipTrash bool `json:"SkipTrash,omitempty"`
+}
+
+// NonCurrentVersionAccessTimeExpiration 设置历史版本按访问时间过期的天数。
+type NonCurrentVersionAccessTimeExpiration struct {
+	NonCurrentDays int `json:"NoncurrentDays,omitempty"`
 }
 
 type AccessTimeTransition struct {
@@ -1652,7 +1668,7 @@ type AccessTimeTransition struct {
 
 type NonCurrentVersionAccessTimeTransition struct {
 	StorageClass   enum.StorageClassType `json:"StorageClass,omitempty"`
-	NonCurrentDays int                   `json:"NonCurrentDays,omitempty"`
+	NonCurrentDays int                   `json:"NoncurrentDays,omitempty"`
 }
 
 type PutBucketLifecycleInput struct {
@@ -1682,6 +1698,8 @@ type DeleteBucketLifecycleOutput struct {
 }
 
 type LifecycleRule struct {
+	AccessTimeExpiration                   *AccessTimeExpiration                   `json:"AccessTimeExpiration,omitempty"`
+	NonCurrentVersionAccessTimeExpiration  *NonCurrentVersionAccessTimeExpiration  `json:"NoncurrentVersionAccessTimeExpiration,omitempty"`
 	ID                                     string                                  `json:"ID,omitempty"`
 	Prefix                                 string                                  `json:"Prefix,omitempty"`
 	Status                                 enum.StatusType                         `json:"Status,omitempty"`
@@ -1693,14 +1711,21 @@ type LifecycleRule struct {
 	AbortInCompleteMultipartUpload         *AbortInCompleteMultipartUpload         `json:"AbortIncompleteMultipartUpload,omitempty"`
 	Filter                                 *LifecycleRuleFilter                    `json:"Filter,omitempty"`
 	AccessTimeTransitions                  []AccessTimeTransition                  `json:"AccessTimeTransitions,omitempty"`
-	NonCurrentVersionAccessTimeTransitions []NonCurrentVersionAccessTimeTransition `json:"NonCurrentVersionAccessTimeTransitions,omitempty"`
+	NonCurrentVersionAccessTimeTransitions []NonCurrentVersionAccessTimeTransition `json:"NoncurrentVersionAccessTimeTransitions,omitempty"`
+}
+
+// LifecycleNotFilter 匹配需要排除的前缀或标签。
+type LifecycleNotFilter struct {
+	Prefix string `json:"Prefix,omitempty"`
+	Tags   []Tag  `json:"Tags,omitempty"`
 }
 
 type LifecycleRuleFilter struct {
-	ObjectSizeGreaterThan   int             `json:"ObjectSizeGreaterThan"`
-	GreaterThanIncludeEqual enum.StatusType `json:"GreaterThanIncludeEqual"`
-	ObjectSizeLessThan      int             `json:"ObjectSizeLessThan"`
-	LessThanIncludeEqual    enum.StatusType `json:"LessThanIncludeEqual"`
+	Not                     []LifecycleNotFilter `json:"Not,omitempty"`
+	ObjectSizeGreaterThan   int                  `json:"ObjectSizeGreaterThan"`
+	GreaterThanIncludeEqual enum.StatusType      `json:"GreaterThanIncludeEqual"`
+	ObjectSizeLessThan      int                  `json:"ObjectSizeLessThan"`
+	LessThanIncludeEqual    enum.StatusType      `json:"LessThanIncludeEqual"`
 }
 
 type AbortInCompleteMultipartUpload struct {
@@ -1736,13 +1761,19 @@ type Transition struct {
 }
 
 type Expiration struct {
-	Days int       `json:"Days,omitempty"`
-	Date time.Time `json:"Date,omitempty"`
+	SkipTrash                 bool      `json:"SkipTrash,omitempty"`
+	Seconds                   int       `json:"Seconds,omitempty"`
+	ExpiredObjectDeleteMarker string    `json:"ExpiredObjectDeleteMarker,omitempty"`
+	Days                      int       `json:"Days,omitempty"`
+	Date                      time.Time `json:"Date,omitempty"`
 }
 
 type expiration struct {
-	Days int    `json:"Days,omitempty"`
-	Date string `json:"Date,omitempty"`
+	SkipTrash                 bool   `json:"SkipTrash,omitempty"`
+	Seconds                   int    `json:"Seconds,omitempty"`
+	ExpiredObjectDeleteMarker string `json:"ExpiredObjectDeleteMarker,omitempty"`
+	Days                      int    `json:"Days,omitempty"`
+	Date                      string `json:"Date,omitempty"`
 }
 
 type PutLifecycleOutput struct {
@@ -2776,9 +2807,19 @@ type ListObjectSetOutput struct {
 	ObjectSets  []ObjectSet `json:"ObjectSets"`
 }
 
+// ObjectSetProperties 保存服务端返回的容量上限、已用字节数和对象数。
+type ObjectSetProperties struct {
+	CapacityLimit int64 `json:"capacity_limit,omitempty"`
+	StorageBytes  int64 `json:"storage_bytes,omitempty"`
+	ObjectCount   int64 `json:"object_count,omitempty"`
+}
+
+// ObjectSet 是列举响应中的集合，旧服务端可省略统计属性。
 type ObjectSet struct {
-	ObjectSetName string `json:"ObjectSetName"`
-	TagSet        TagSet `json:"TagSet"`
+	ObjectSetID   int64                `json:"ObjectSetId"`
+	Properties    *ObjectSetProperties `json:"Properties,omitempty"`
+	ObjectSetName string               `json:"ObjectSetName"`
+	TagSet        TagSet               `json:"TagSet"`
 }
 
 type GetObjectSetInput struct {
@@ -2787,10 +2828,13 @@ type GetObjectSetInput struct {
 	GenericInput  `json:"-"`
 }
 
+// GetObjectSetOutput 包含集合详情及服务端提供的只读属性。
 type GetObjectSetOutput struct {
 	RequestInfo
-	ObjectSetName string `json:"ObjectSetName"`
-	TagSet        TagSet `json:"TagSet"`
+	ObjectSetID   int64                `json:"ObjectSetId"`
+	Properties    *ObjectSetProperties `json:"Properties,omitempty"`
+	ObjectSetName string               `json:"ObjectSetName"`
+	TagSet        TagSet               `json:"TagSet"`
 }
 
 type GetObjectSetEndpointInput struct {
@@ -2810,11 +2854,15 @@ type GetObjectSetEndpointOutput struct {
 	Endpoints []ObjectSetEndpoint `json:"-"`
 }
 
+// PutObjectSetLifecycleInput 用于按对象集合设置生命周期规则。
 type PutObjectSetLifecycleInput struct {
-	Bucket        string          `json:"-"`
-	ObjectSetName string          `location:"query" locationName:"ObjectSetName" json:"-"`
-	Rules         []LifecycleRule `json:"Rules"`
-	GenericInput  `json:"-"`
+	// 两个开关独立生效：nil 保留各自的通用请求头，显式设置时覆盖同名头。
+	AllowSameActionOverlap *bool           `json:"-"`
+	IDSTrashRuleEnable     *bool           `json:"-"`
+	Bucket                 string          `json:"-"`
+	ObjectSetName          string          `location:"query" locationName:"ObjectSetName" json:"-"`
+	Rules                  []LifecycleRule `json:"Rules"`
+	GenericInput           `json:"-"`
 }
 
 type PutObjectSetLifecycleOutput struct {
@@ -2828,6 +2876,8 @@ type GetObjectSetLifecycleInput struct {
 }
 
 type GetObjectSetLifecycleOutput struct {
+	AllowSameActionOverlap bool `json:"-"`
+	IDSTrashRuleEnable     bool `json:"-"`
 	RequestInfo
 	Rules []LifecycleRule `json:"Rules"`
 }
@@ -2847,10 +2897,14 @@ type ObjectSetTagLifecycleRule struct {
 	Rules []LifecycleRule `json:"Rules"`
 }
 
+// PutObjectSetLifecycleByTagInput 用于按对象集合标签设置生命周期规则。
 type PutObjectSetLifecycleByTagInput struct {
-	Bucket            string                      `json:"-"`
-	ObjectSetTagRules []ObjectSetTagLifecycleRule `json:"ObjectSetTagRules"`
-	GenericInput      `json:"-"`
+	// 两个开关独立生效：nil 保留各自的通用请求头，显式设置时覆盖同名头。
+	AllowSameActionOverlap *bool                       `json:"-"`
+	IDSTrashRuleEnable     *bool                       `json:"-"`
+	Bucket                 string                      `json:"-"`
+	ObjectSetTagRules      []ObjectSetTagLifecycleRule `json:"ObjectSetTagRules"`
+	GenericInput           `json:"-"`
 }
 
 type PutObjectSetLifecycleByTagOutput struct {
@@ -2863,6 +2917,8 @@ type GetObjectSetLifecycleByTagInput struct {
 }
 
 type GetObjectSetLifecycleByTagOutput struct {
+	AllowSameActionOverlap bool `json:"-"`
+	IDSTrashRuleEnable     bool `json:"-"`
 	RequestInfo
 	ObjectSetTagRules []ObjectSetTagLifecycleRule `json:"ObjectSetTagRules"`
 }
@@ -2960,6 +3016,138 @@ type GetObjectSetStorageOutput struct {
 	ArchiveStorageStat             StorageStat                    `json:"ArchiveStorageStat"`
 	ColdArchiveStat                StorageStat                    `json:"ColdArchiveStat"`
 	DeepColdArchiveStorageStat     StorageStat                    `json:"DeepColdArchiveStorageStat"`
+}
+
+// ObjectSetPublicAccessBlockConfig 显式表达三项公开访问限制，关闭时也要传递 false。
+type ObjectSetPublicAccessBlockConfig struct {
+	BlockPublicAcls       bool `json:"BlockPublicAcls"`
+	IgnorePublicAcls      bool `json:"IgnorePublicAcls"`
+	RestrictPublicBuckets bool `json:"RestrictPublicBuckets"`
+}
+
+// ObjectSetConfig 包含按集合或标签更新的子配置，省略的子配置保留原值。
+type ObjectSetConfig struct {
+	Encryption        ObjectSetEncryptionConfig         `json:"Encryption,omitempty"`
+	StorageClass      ObjectSetStorageClassConfig       `json:"StorageClass,omitempty"`
+	PublicAccessBlock *ObjectSetPublicAccessBlockConfig `json:"PublicAccessBlock,omitempty"`
+}
+
+// MarshalJSON 省略未设置的子配置，并保留显式设置的公开访问限制。
+func (c ObjectSetConfig) MarshalJSON() ([]byte, error) {
+	type objectSetConfig struct {
+		Encryption        *ObjectSetEncryptionConfig        `json:"Encryption,omitempty"`
+		StorageClass      *ObjectSetStorageClassConfig      `json:"StorageClass,omitempty"`
+		PublicAccessBlock *ObjectSetPublicAccessBlockConfig `json:"PublicAccessBlock,omitempty"`
+	}
+
+	// 1. 将旧版值类型转换为可省略的子配置。
+	var encryption *ObjectSetEncryptionConfig
+	if c.Encryption != (ObjectSetEncryptionConfig{}) {
+		encryption = &c.Encryption
+	}
+
+	var storageClass *ObjectSetStorageClassConfig
+	if c.StorageClass != (ObjectSetStorageClassConfig{}) {
+		storageClass = &c.StorageClass
+	}
+
+	// 2. 公开访问配置已用指针区分省略和显式关闭。
+	return json.Marshal(objectSetConfig{
+		Encryption:        encryption,
+		StorageClass:      storageClass,
+		PublicAccessBlock: c.PublicAccessBlock,
+	})
+}
+
+// ObjectSetEncryptionConfig 描述集合的服务端加密算法及可选的 KMS 参数。
+type ObjectSetEncryptionConfig struct {
+	SSEAlgorithm      string `json:"SSEAlgorithm"`
+	KMSMasterKeyID    string `json:"KMSMasterKeyID,omitempty"`
+	KMSDataEncryption string `json:"KMSDataEncryption,omitempty"`
+}
+
+// ObjectSetStorageClassConfig 指定集合使用的存储类型。
+type ObjectSetStorageClassConfig struct {
+	StorageClass enum.StorageClassType `json:"StorageClass"`
+}
+
+// PutObjectSetConfigBySetInput 指定要写入的指定集合配置。
+type PutObjectSetConfigBySetInput struct {
+	GenericInput  `json:"-"`
+	Bucket        string          `json:"-"`
+	ObjectSetName string          `location:"query" locationName:"objectSetName" json:"-"`
+	Config        ObjectSetConfig `json:"Config"`
+}
+
+// PutObjectSetConfigBySetOutput 保留成功响应的请求信息。
+type PutObjectSetConfigBySetOutput struct {
+	RequestInfo
+}
+
+// GetObjectSetConfigBySetInput 指定要读取的指定集合配置。
+type GetObjectSetConfigBySetInput struct {
+	GenericInput  `json:"-"`
+	Bucket        string `json:"-"`
+	ObjectSetName string `location:"query" locationName:"objectSetName" json:"-"`
+}
+
+// GetObjectSetConfigBySetOutput 包含读取到的配置及请求信息。
+type GetObjectSetConfigBySetOutput struct {
+	RequestInfo
+	Config ObjectSetConfig `json:"Config"`
+}
+
+// DeleteObjectSetConfigBySetInput 指定要删除的指定集合配置。
+type DeleteObjectSetConfigBySetInput struct {
+	GenericInput  `json:"-"`
+	Bucket        string `json:"-"`
+	ObjectSetName string `location:"query" locationName:"objectSetName" json:"-"`
+}
+
+// DeleteObjectSetConfigBySetOutput 保留成功响应的请求信息。
+type DeleteObjectSetConfigBySetOutput struct {
+	RequestInfo
+}
+
+// ObjectSetConfigRule 将一个标签键值对与其集合配置关联。
+type ObjectSetConfigRule struct {
+	Tag    Tag             `json:"Tag"`
+	Config ObjectSetConfig `json:"Config"`
+}
+
+// PutObjectSetConfigByTagInput 指定要写入的桶内标签规则配置。
+type PutObjectSetConfigByTagInput struct {
+	GenericInput `json:"-"`
+	Bucket       string                `json:"-"`
+	Rules        []ObjectSetConfigRule `json:"Rules"`
+}
+
+// PutObjectSetConfigByTagOutput 保留成功响应的请求信息。
+type PutObjectSetConfigByTagOutput struct {
+	RequestInfo
+}
+
+// GetObjectSetConfigByTagInput 指定要读取的桶内标签规则配置。
+type GetObjectSetConfigByTagInput struct {
+	GenericInput `json:"-"`
+	Bucket       string `json:"-"`
+}
+
+// GetObjectSetConfigByTagOutput 包含读取到的配置及请求信息。
+type GetObjectSetConfigByTagOutput struct {
+	RequestInfo
+	Rules []ObjectSetConfigRule `json:"Rules"`
+}
+
+// DeleteObjectSetConfigByTagInput 指定要删除的桶内标签规则配置。
+type DeleteObjectSetConfigByTagInput struct {
+	GenericInput `json:"-"`
+	Bucket       string `json:"-"`
+}
+
+// DeleteObjectSetConfigByTagOutput 保留成功响应的请求信息。
+type DeleteObjectSetConfigByTagOutput struct {
+	RequestInfo
 }
 
 type RestoreJobParameters struct {

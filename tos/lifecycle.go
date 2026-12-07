@@ -13,7 +13,10 @@ func (cli *ClientV2) parseLifecycleRules(rules []LifecycleRule) []lifecycleRule 
 		var exp *expiration
 		if lifecycle.Expiration != nil {
 			exp = &expiration{
-				Days: lifecycle.Expiration.Days,
+				Days:                      lifecycle.Expiration.Days,
+				Seconds:                   lifecycle.Expiration.Seconds,
+				ExpiredObjectDeleteMarker: lifecycle.Expiration.ExpiredObjectDeleteMarker,
+				SkipTrash:                 lifecycle.Expiration.SkipTrash,
 			}
 			if !lifecycle.Expiration.Date.IsZero() {
 				exp.Date = lifecycle.Expiration.Date.Format(time.RFC3339)
@@ -38,6 +41,8 @@ func (cli *ClientV2) parseLifecycleRules(rules []LifecycleRule) []lifecycleRule 
 			Status:                                 lifecycle.Status,
 			Transitions:                            transitionList,
 			Expiration:                             exp,
+			AccessTimeExpiration:                   lifecycle.AccessTimeExpiration,
+			NonCurrentVersionAccessTimeExpiration:  lifecycle.NonCurrentVersionAccessTimeExpiration,
 			NonCurrentVersionTransition:            lifecycle.NonCurrentVersionTransition,
 			NoCurrentVersionExpiration:             lifecycle.NoCurrentVersionExpiration,
 			Tag:                                    lifecycle.Tag,

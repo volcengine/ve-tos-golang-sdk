@@ -157,7 +157,7 @@ func (rb *requestBuilder) WithHeader(key, value string) *requestBuilder {
 }
 
 func convertToString(iface interface{}, tag *reflect.StructTag) string {
-	// return empty string if value is zero except filed with "default" tag
+	// Integer values at zero use the field's default tag. Integer pointers preserve explicit values.
 	var result string
 	switch v := iface.(type) {
 	case string:
@@ -173,6 +173,10 @@ func convertToString(iface interface{}, tag *reflect.StructTag) string {
 			result = strconv.Itoa(int(v))
 		} else {
 			result = tag.Get("default")
+		}
+	case *int64:
+		if v != nil {
+			result = strconv.FormatInt(*v, 10)
 		}
 	case time.Time:
 		if !v.IsZero() {
