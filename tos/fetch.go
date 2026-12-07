@@ -18,6 +18,9 @@ type FetchObjectInput struct {
 	Key           string `json:"Key,omitempty"`           // required
 	IgnoreSameKey bool   `json:"IgnoreSameKey,omitempty"` // optional, default value is false
 	ContentMD5    string `json:"ContentMD5,omitempty"`    // hex-encoded md5, optional
+
+	// ObjectExpires sets the destination object's expiration in days. Nil omits the header.
+	ObjectExpires *int64 `json:"-" location:"header" locationName:"X-Tos-Object-Expires"`
 }
 
 type FetchObjectOutput struct {
@@ -57,6 +60,7 @@ func (bkt *Bucket) FetchObject(ctx context.Context, input *FetchObjectInput, opt
 	res, err := bkt.client.newBuilder(bkt.name, input.Key, options...).
 		WithQuery("fetch", "").
 		WithHeader(HeaderContentMD5, contentMD5).
+		WithParams(*input).
 		WithRetry(OnRetryFromStart, ServerErrorClassifier{}).
 		Request(ctx, http.MethodPost, bytes.NewReader(data), bkt.client.roundTripper(http.StatusOK))
 	if err != nil {

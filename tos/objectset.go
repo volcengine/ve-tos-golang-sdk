@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"net/http"
+	"strconv"
+
+	"github.com/volcengine/ve-tos-golang-sdk/v2/tos/enum"
 )
 
 // QosConfig defines QoS configuration for bucket ObjectSet.
@@ -266,6 +269,219 @@ func (cli *ClientV2) GetObjectSetStorage(ctx context.Context, input *GetObjectSe
 	return &output, nil
 }
 
+// PutObjectSetConfigBySet 按集合更新指定子配置，省略的子配置保留原值。
+func (cli *ClientV2) PutObjectSetConfigBySet(ctx context.Context,
+	input *PutObjectSetConfigBySetInput) (*PutObjectSetConfigBySetOutput, error) {
+	// 1. 在构造请求前校验输入和桶名。
+	if input == nil {
+		return nil, InputIsNilClientError
+	}
+	if err := isValidBucketName(input.Bucket, cli.isCustomDomain); err != nil {
+		return nil, err
+	}
+	if err := validateObjectSetConfig(input.Config); err != nil {
+		return nil, err
+	}
+
+	// 2. 用实际发送的 JSON 计算服务端校验的 Content-MD5。
+	data, contentMD5, err := marshalInput("PutObjectSetConfigBySetInput", input)
+	if err != nil {
+		return nil, err
+	}
+
+	// 3. 通过桶端点发送请求，并校验该接口的成功状态码。
+	res, err := cli.newBuilder(input.Bucket, "").
+		SetGeneric(input.GenericInput).
+		WithQuery("objectSetConfigBySet", "").
+		WithParams(*input).
+		WithHeader(HeaderContentMD5, contentMD5).
+		WithRetry(OnRetryFromStart, ServerErrorClassifier{}).
+		Request(ctx, http.MethodPut, bytes.NewReader(data), cli.roundTripper(http.StatusOK))
+	if err != nil {
+		return nil, err
+	}
+	defer res.Close()
+
+	output := PutObjectSetConfigBySetOutput{RequestInfo: res.RequestInfo()}
+	return &output, nil
+}
+
+// GetObjectSetConfigBySet 读取指定集合的配置。
+func (cli *ClientV2) GetObjectSetConfigBySet(ctx context.Context,
+	input *GetObjectSetConfigBySetInput) (*GetObjectSetConfigBySetOutput, error) {
+	// 1. 在构造请求前校验输入和桶名。
+	if input == nil {
+		return nil, InputIsNilClientError
+	}
+	if err := isValidBucketName(input.Bucket, cli.isCustomDomain); err != nil {
+		return nil, err
+	}
+
+	// 2. 通过桶端点发送请求，并校验该接口的成功状态码。
+	res, err := cli.newBuilder(input.Bucket, "").
+		SetGeneric(input.GenericInput).
+		WithQuery("objectSetConfigBySet", "").
+		WithParams(*input).
+		WithRetry(OnRetryFromStart, ServerErrorClassifier{}).
+		Request(ctx, http.MethodGet, nil, cli.roundTripper(http.StatusOK))
+	if err != nil {
+		return nil, err
+	}
+	defer res.Close()
+
+	// 3. 保留请求标识并解码配置正文。
+	output := GetObjectSetConfigBySetOutput{RequestInfo: res.RequestInfo()}
+	if err = marshalOutput(res, &output); err != nil {
+		return nil, err
+	}
+	return &output, nil
+}
+
+// DeleteObjectSetConfigBySet 删除指定集合的整份配置。
+func (cli *ClientV2) DeleteObjectSetConfigBySet(ctx context.Context,
+	input *DeleteObjectSetConfigBySetInput) (*DeleteObjectSetConfigBySetOutput, error) {
+	// 1. 在构造请求前校验输入和桶名。
+	if input == nil {
+		return nil, InputIsNilClientError
+	}
+	if err := isValidBucketName(input.Bucket, cli.isCustomDomain); err != nil {
+		return nil, err
+	}
+
+	// 2. 通过桶端点发送请求，并校验该接口的成功状态码。
+	res, err := cli.newBuilder(input.Bucket, "").
+		SetGeneric(input.GenericInput).
+		WithQuery("objectSetConfigBySet", "").
+		WithParams(*input).
+		WithRetry(OnRetryFromStart, ServerErrorClassifier{}).
+		Request(ctx, http.MethodDelete, nil, cli.roundTripper(http.StatusNoContent))
+	if err != nil {
+		return nil, err
+	}
+	defer res.Close()
+
+	output := DeleteObjectSetConfigBySetOutput{RequestInfo: res.RequestInfo()}
+	return &output, nil
+}
+
+// PutObjectSetConfigByTag 按标签更新匹配集合的子配置。
+func (cli *ClientV2) PutObjectSetConfigByTag(ctx context.Context,
+	input *PutObjectSetConfigByTagInput) (*PutObjectSetConfigByTagOutput, error) {
+	// 1. 在构造请求前校验输入和桶名。
+	if input == nil {
+		return nil, InputIsNilClientError
+	}
+	if err := isValidBucketName(input.Bucket, cli.isCustomDomain); err != nil {
+		return nil, err
+	}
+	if err := validateObjectSetConfigRules(input.Rules); err != nil {
+		return nil, err
+	}
+
+	// 2. 用实际发送的 JSON 计算服务端校验的 Content-MD5。
+	data, contentMD5, err := marshalInput("PutObjectSetConfigByTagInput", input)
+	if err != nil {
+		return nil, err
+	}
+
+	// 3. 通过桶端点发送请求，并校验该接口的成功状态码。
+	res, err := cli.newBuilder(input.Bucket, "").
+		SetGeneric(input.GenericInput).
+		WithQuery("objectSetConfigByTag", "").
+		WithHeader(HeaderContentMD5, contentMD5).
+		WithRetry(OnRetryFromStart, ServerErrorClassifier{}).
+		Request(ctx, http.MethodPut, bytes.NewReader(data), cli.roundTripper(http.StatusOK))
+	if err != nil {
+		return nil, err
+	}
+	defer res.Close()
+
+	output := PutObjectSetConfigByTagOutput{RequestInfo: res.RequestInfo()}
+	return &output, nil
+}
+
+// GetObjectSetConfigByTag 读取桶内按标签配置的全部规则。
+func (cli *ClientV2) GetObjectSetConfigByTag(ctx context.Context,
+	input *GetObjectSetConfigByTagInput) (*GetObjectSetConfigByTagOutput, error) {
+	// 1. 在构造请求前校验输入和桶名。
+	if input == nil {
+		return nil, InputIsNilClientError
+	}
+	if err := isValidBucketName(input.Bucket, cli.isCustomDomain); err != nil {
+		return nil, err
+	}
+
+	// 2. 通过桶端点发送请求，并校验该接口的成功状态码。
+	res, err := cli.newBuilder(input.Bucket, "").
+		SetGeneric(input.GenericInput).
+		WithQuery("objectSetConfigByTag", "").
+		WithRetry(OnRetryFromStart, ServerErrorClassifier{}).
+		Request(ctx, http.MethodGet, nil, cli.roundTripper(http.StatusOK))
+	if err != nil {
+		return nil, err
+	}
+	defer res.Close()
+
+	// 3. 保留请求标识并解码配置正文。
+	output := GetObjectSetConfigByTagOutput{RequestInfo: res.RequestInfo()}
+	if err = marshalOutput(res, &output); err != nil {
+		return nil, err
+	}
+	return &output, nil
+}
+
+// DeleteObjectSetConfigByTag 删除桶内全部按标签配置的规则。
+func (cli *ClientV2) DeleteObjectSetConfigByTag(ctx context.Context,
+	input *DeleteObjectSetConfigByTagInput) (*DeleteObjectSetConfigByTagOutput, error) {
+	// 1. 在构造请求前校验输入和桶名。
+	if input == nil {
+		return nil, InputIsNilClientError
+	}
+	if err := isValidBucketName(input.Bucket, cli.isCustomDomain); err != nil {
+		return nil, err
+	}
+
+	// 2. 通过桶端点发送请求，并校验该接口的成功状态码。
+	res, err := cli.newBuilder(input.Bucket, "").
+		SetGeneric(input.GenericInput).
+		WithQuery("objectSetConfigByTag", "").
+		WithRetry(OnRetryFromStart, ServerErrorClassifier{}).
+		Request(ctx, http.MethodDelete, nil, cli.roundTripper(http.StatusNoContent))
+	if err != nil {
+		return nil, err
+	}
+	defer res.Close()
+
+	output := DeleteObjectSetConfigByTagOutput{RequestInfo: res.RequestInfo()}
+	return &output, nil
+}
+
+// validateObjectSetConfigRules 在发送前逐条检查规则中的存储类型。
+func validateObjectSetConfigRules(rules []ObjectSetConfigRule) error {
+	for _, rule := range rules {
+		if err := validateObjectSetConfig(rule.Config); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateObjectSetConfig 校验集合支持的存储类型，允许仅配置加密或公开访问。
+func validateObjectSetConfig(config ObjectSetConfig) error {
+	// 空值表示省略存储配置；集合允许的存储类型由服务端单独定义。
+	switch config.StorageClass.StorageClass {
+	case "", enum.StorageClassStandard,
+		enum.StorageClassIa,
+		enum.StorageClassArchive,
+		enum.StorageClassColdArchive,
+		enum.StorageClassDeepColdArchive,
+		enum.StorageClassIntelligentTiering:
+		return nil
+	default:
+		return InvalidStorageClass
+	}
+}
+
 // PutObjectSet creates or updates an object set with specified tags.
 func (cli *ClientV2) PutObjectSet(ctx context.Context, input *PutObjectSetInput) (*PutObjectSetOutput, error) {
 	if input == nil {
@@ -457,6 +673,37 @@ func (cli *ClientV2) GetObjectSetEndpoint(ctx context.Context,
 	return &output, nil
 }
 
+const (
+	objectSetAllowOverlapHeader   = "x-tos-allow-same-action-overlap"
+	objectSetIDSTrashHeader       = "x-tos-ids-trash-rule-enable"
+	objectSetLegacyIDSTrashHeader = "x-ids-trash-rule-enable"
+	objectSetLegacyOverlapHeader  = "x-allow-same-action-overlap"
+)
+
+// withObjectSetLifecycleHeaders 在通用请求头基础上应用生命周期开关。
+func (rb *requestBuilder) withObjectSetLifecycleHeaders(allowOverlap, idsTrash *bool) *requestBuilder {
+	// 1. 显式指定时移除同义旧头，只让标准头参与签名和服务端判断。
+	if allowOverlap != nil {
+		rb.Header.Del(objectSetLegacyOverlapHeader)
+		rb.WithHeader(objectSetAllowOverlapHeader, strconv.FormatBool(*allowOverlap))
+	}
+	// 2. 回收站开关独立覆盖其协议头，允许调用方显式关闭。
+	if idsTrash != nil {
+		rb.Header.Del(objectSetLegacyIDSTrashHeader)
+		rb.WithHeader(objectSetIDSTrashHeader, strconv.FormatBool(*idsTrash))
+	}
+	return rb
+}
+
+// objectSetIDSTrashEnabled 优先读取公开协议头，并兼容仅返回旧头的服务端。
+func objectSetIDSTrashEnabled(header http.Header) bool {
+	// 1. 标准头的显式 false 同样有效，仅在缺省时读取旧头。
+	if value := header.Get(objectSetIDSTrashHeader); value != "" {
+		return value == "true"
+	}
+	return header.Get(objectSetLegacyIDSTrashHeader) == "true"
+}
+
 // PutObjectSetLifecycle sets or updates lifecycle rules for a specified object set.
 func (cli *ClientV2) PutObjectSetLifecycle(ctx context.Context,
 	input *PutObjectSetLifecycleInput) (*PutObjectSetLifecycleOutput, error) {
@@ -477,6 +724,7 @@ func (cli *ClientV2) PutObjectSetLifecycle(ctx context.Context,
 		WithQuery("objectset-lifecycle", "").
 		WithQuery("ObjectSetName", input.ObjectSetName).
 		WithParams(*input).
+		withObjectSetLifecycleHeaders(input.AllowSameActionOverlap, input.IDSTrashRuleEnable).
 		WithHeader(HeaderContentMD5, contentMD5).
 		WithRetry(OnRetryFromStart, StatusCodeClassifier{}).
 		Request(ctx, http.MethodPut, bytes.NewReader(data), cli.roundTripper(http.StatusOK))
@@ -511,7 +759,12 @@ func (cli *ClientV2) GetObjectSetLifecycle(ctx context.Context,
 	}
 	defer res.Close()
 
-	output := GetObjectSetLifecycleOutput{RequestInfo: res.RequestInfo()}
+	// 从响应头还原服务端生效的生命周期开关。
+	output := GetObjectSetLifecycleOutput{
+		RequestInfo:            res.RequestInfo(),
+		AllowSameActionOverlap: res.Header.Get(objectSetAllowOverlapHeader) == "true",
+		IDSTrashRuleEnable:     objectSetIDSTrashEnabled(res.Header),
+	}
 	if err = marshalOutput(res, &output); err != nil {
 		return nil, err
 	}
@@ -579,6 +832,7 @@ func (cli *ClientV2) PutObjectSetLifecycleByTag(ctx context.Context,
 	res, err := cli.newBuilder(input.Bucket, "").
 		SetGeneric(input.GenericInput).
 		WithQuery("objectset-lifecycle-bytag", "").
+		withObjectSetLifecycleHeaders(input.AllowSameActionOverlap, input.IDSTrashRuleEnable).
 		WithHeader(HeaderContentMD5, contentMD5).
 		WithRetry(OnRetryFromStart, StatusCodeClassifier{}).
 		Request(ctx, http.MethodPut, bytes.NewReader(data), cli.roundTripper(http.StatusOK))
@@ -611,7 +865,12 @@ func (cli *ClientV2) GetObjectSetLifecycleByTag(ctx context.Context,
 	}
 	defer res.Close()
 
-	output := GetObjectSetLifecycleByTagOutput{RequestInfo: res.RequestInfo()}
+	// 从响应头还原服务端生效的生命周期开关。
+	output := GetObjectSetLifecycleByTagOutput{
+		RequestInfo:            res.RequestInfo(),
+		AllowSameActionOverlap: res.Header.Get(objectSetAllowOverlapHeader) == "true",
+		IDSTrashRuleEnable:     objectSetIDSTrashEnabled(res.Header),
+	}
 	if err = marshalOutput(res, &output); err != nil {
 		return nil, err
 	}
